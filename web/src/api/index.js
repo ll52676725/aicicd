@@ -1,0 +1,195 @@
+/**
+ * @file API 请求模块
+ * @description 基于 axios 封装的 HTTP 请求模块，包含请求/响应拦截器，
+ *              以及认证、项目、流水线、构建、部署、仪表盘等模块的 API 接口定义。
+ *              所有接口以 /api/v1 为基础路径，统一处理 Token 注入和错误提示。
+ */
+import axios from 'axios'
+import { ElMessage } from 'element-plus'
+import router from '../router'
+
+/**
+ * axios 实例
+ * @description 创建带默认配置的 axios 实例，设置基础路径和超时时间
+ */
+const request = axios.create({
+  baseURL: '/api/v1',
+  timeout: 120000
+})
+
+/**
+ * 请求拦截器
+ * @description 在每个请求发送前，从 localStorage 读取 Token 并注入到 Authorization 请求头中
+ */
+request.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+  },
+  (error) => Promise.reject(error)
+)
+
+/**
+ * 响应拦截器
+ * @description 统一处理后端响应格式：
+ *   - code === 0 时返回 data 字段（业务成功）
+ *   - 其他情况弹出错误提示并拒绝 Promise
+ *   - 401 状态码自动清除凭证并跳转登录页
+ */
+request.interceptors.response.use(
+  (response) => {
+    const data = response.data
+    if (data.code === 0) {
+      return data.data
+    }
+    ElMessage.error(data.message || '请求失败')
+    return Promise.reject(new Error(data.message || '请求失败'))
+  },
+  (error) => {
+    // 401 未授权：清除本地凭证并跳转至登录页
+    if (error.response?.status === 401) {
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      router.push('/login')
+    } else {
+      ElMessage.error(error.message || '网络错误')
+    }
+    return Promise.reject(error)
+  }
+)
+
+export default request
+
+/**
+ * 认证相关 API
+ * @property {Function} login - 用户登录
+ * @property {Function} register - 用户注册
+ * @property {Function} profile - 获取当前用户信息
+ * @property {Function} changePassword - 修改密码
+ */
+export const authAPI = {
+  login: (data) => request.post('/auth/login', data),
+  register: (data) => request.post('/auth/register', data),
+  profile: () => request.get('/users/profile'),
+  changePassword: (data) => request.put('/users/password', data)
+}
+
+/**
+ * 项目管理 API
+ * @property {Function} list - 获取项目列表（支持分页和筛选参数）
+ * @property {Function} get - 获取单个项目详情
+ * @property {Function} create - 创建项目
+ * @property {Function} update - 更新项目
+ * @property {Function} remove - 删除项目
+ */
+export const projectAPI = {
+  list: (params) => request.get('/projects', { params }),
+  get: (id) => request.get(`/projects/${id}`),
+  create: (data) => request.post('/projects', data),
+  update: (id, data) => request.put(`/projects/${id}`, data),
+  remove: (id) => request.delete(`/projects/${id}`)
+}
+
+/**
+ * 流水线管理 API
+ * @property {Function} list - 获取流水线列表
+ * @property {Function} get - 获取流水线详情
+ * @property {Function} create - 创建流水线
+ * @property {Function} update - 更新流水线
+ * @property {Function} remove - 删除流水线
+ */
+export const pipelineAPI = {
+  list: (params) => request.get('/pipelines', { params }),
+  get: (id) => request.get(`/pipelines/${id}`),
+  create: (data) => request.post('/pipelines', data),
+  update: (id, data) => request.put(`/pipelines/${id}`, data),
+  remove: (id) => request.delete(`/pipelines/${id}`)
+}
+
+/**
+ * 构建管理 API
+ * @property {Function} list - 获取构建列表
+ * @property {Function} get - 获取构建详情
+ * @property {Function} trigger - 触发构建
+ * @property {Function} cancel - 取消构建
+ * @property {Function} getLogs - 获取构建日志
+ */
+export const buildAPI = {
+  list: (params) => request.get('/builds', { params }),
+  get: (id) => request.get(`/builds/${id}`),
+  trigger: (data) => request.post('/builds', data),
+  cancel: (id) => request.post(`/builds/${id}/cancel`),
+  getLogs: (id) => request.get(`/builds/${id}/logs`)
+}
+
+/**
+ * 部署管理 API
+ * @property {Function} list - 获取部署列表
+ * @property {Function} get - 获取部署详情
+ * @property {Function} trigger - 触发部署
+ * @property {Function} rollback - 回滚部署
+ */
+export const deployAPI = {
+  list: (params) => request.get('/deploys', { params }),
+  get: (id) => request.get(`/deploys/${id}`),
+  trigger: (data) => request.post('/deploys', data),
+  rollback: (id) => request.post(`/deploys/${id}/rollback`)
+}
+
+/**
+ * 部署助手 API（智能配置生成、模板管理等）
+ * @property {Function} getTemplates - 获取部署模板列表
+ * @property {Function} getTemplate - 获取单个模板详情
+ * @property {Function} getRecommendedTemplate - 获取推荐模板
+ * @property {Function} generateConfig - 生成部署配置
+ * @property {Function} explainConfig - 解释配置
+ * @property {Function} troubleshoot - 智能排障
+ * @property {Function} getAIStatus - 获取AI助手状态
+ */
+export const deployHelperAPI = {
+  getTemplates: (params) => request.get('/deploy-helper/templates', { params }),
+  getTemplate: (id) => request.get(`/deploy-helper/templates/${id}`),
+  getRecommendedTemplate: (params) => request.get('/deploy-helper/templates/recommended', { params }),
+  generateConfig: (data) => request.post('/deploy-helper/generate-config', data),
+  explainConfig: (data) => request.post('/deploy-helper/explain-config', data),
+  troubleshoot: (data) => request.post('/deploy-helper/troubleshoot', data),
+  getAIStatus: () => request.get('/deploy-helper/ai-status'),
+  analyzeRepo: (data) => request.post('/deploy-helper/analyze-repo', data, { timeout: 180000 }),
+  generateDeployPlan: (data) => request.post('/deploy-helper/generate-deploy-plan', data, { timeout: 180000 }),
+  applyDeployPlan: (data) => request.post('/deploy-helper/apply-deploy-plan', data),
+  analyzeBuildError: (data) => request.post('/deploy-helper/analyze-build-error', data, { timeout: 180000 }),
+  getDockerEnv: () => request.get('/deploy-helper/docker-env'),
+  pullDockerImage: (data) => request.post('/deploy-helper/docker-pull', data, { timeout: 300000 }),
+  getDockerRecommendations: (params) => request.get('/deploy-helper/docker-recommendations', { params })
+}
+
+/**
+ * 服务器管理 API
+ * @property {Function} list - 获取服务器列表
+ * @property {Function} get - 获取服务器详情
+ * @property {Function} create - 创建服务器
+ * @property {Function} update - 更新服务器
+ * @property {Function} remove - 删除服务器
+ * @property {Function} test - 测试服务器连通性
+ * @property {Function} listByType - 按类型获取服务器列表（下拉选择用）
+ */
+export const serverAPI = {
+  list: (params) => request.get('/servers', { params }),
+  get: (id) => request.get(`/servers/${id}`),
+  create: (data) => request.post('/servers', data),
+  update: (id, data) => request.put(`/servers/${id}`, data),
+  remove: (id) => request.delete(`/servers/${id}`),
+  test: (id) => request.post(`/servers/${id}/test`),
+  listByType: (type) => request.get(`/servers/by-type/${type}`)
+}
+
+/**
+ * 仪表盘 API
+ * @property {Function} stats - 获取仪表盘统计数据（项目数、构建数、成功率等）
+ */
+export const dashboardAPI = {
+  stats: () => request.get('/dashboard/stats')
+}

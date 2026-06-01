@@ -1,0 +1,41 @@
+# Binaries
+cicd-server
+cicd-server.exe
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Test binary
+*.test
+
+# Output
+*.out
+
+# Data directory
+data/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Config (keep example)
+configs/config.yaml
+
+# Dependencies
+vendor/
+
+# Node
+web/node_modules/
+web/dist/
+
+# SSH keys
+ssh-keys/
+*.pem
+*.key

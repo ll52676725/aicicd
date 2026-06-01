@@ -1,0 +1,16 @@
+[Unit]
+Description=CI/CD Server
+After=network.target docker.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/cicd
+ExecStart=/opt/cicd/cicd-server --config /opt/cicd/configs/config.yaml
+Restart=always
+RestartSec=5
+StandardOutput=append:/var/log/cicd.log
+StandardError=append:/var/log/cicd-error.log
+
+[Install]
+WantedBy=multi-user.target
