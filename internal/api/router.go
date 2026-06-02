@@ -129,5 +129,21 @@ func SetupRouter(engine *gin.Engine) {
 			servers.DELETE("/:id", serverAPI.DeleteServer)
 			servers.POST("/:id/test", serverAPI.TestConnection)
 		}
+
+		jarHandler := NewJarHandler()
+		{
+			jars := authorized.Group("/jars")
+			{
+				jars.GET("", jarHandler.List)
+				jars.GET("/:id", jarHandler.Get)
+				jars.POST("/upload", jarHandler.Upload)
+				jars.POST("/:id/start", jarHandler.Start)
+				jars.POST("/:id/stop", jarHandler.Stop)
+				jars.POST("/:id/restart", jarHandler.Restart)
+				jars.POST("/:id/health-check", jarHandler.HealthCheck)
+				jars.GET("/:id/logs", jarHandler.GetLogs)
+				jars.DELETE("/:id", jarHandler.Delete)
+			}
+		}
 	}
 }

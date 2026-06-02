@@ -412,15 +412,84 @@ func isUselessShellCommand(cmdStr string) bool {
 	uselessPatterns := []string{
 		`javac -version`,
 		`java -version`,
-		`awk.*print.*\$2`,
+		`awk.*print.*\$\d+`,
+		`awk\s+-f`,
 		`cut -d.*-f`,
-		`if.*-ge.*16`,
-		`if.*-ge.*17`,
+		`if.*-ge\s+\d+`,
+		`if.*-le\s+\d+`,
+		`if.*-eq\s+\d+`,
 		`if.*jdk.*version`,
 		`check.*jdk`,
 		`check.*java`,
 		`which javac`,
 		`which java`,
+		`echo.*java_version.*\|`,
+		`echo.*\$.*\|.*awk`,
+		`\w+_version=\$`,
+		`\w+_version=\$\(`,
+		`major_version=`,
+		`java_version=`,
+		`jdk_version=`,
+		`\$\(echo`,
+		`\$\(java`,
+		`\$\(javac`,
+		`\$\(which`,
+		`print\s+\$\d+`,
+		`awk.*\|\|.*exit`,
+		`if\s+\[.*\];\s*then`,
+		`if\s+\[\[`,
+		`fi\s*$`,
+		`then\s*$`,
+		`else\s*$`,
+		`readlink\s+-f`,
+		`dirname\s+\$`,
+		`basename\s+\$`,
+		`uname\s+-`,
+		`getconf\s+`,
+		`command\s+-v\s+`,
+		`type\s+-p\s+`,
+		`hash\s+`,
+		`\[\s+-[fdexs]\s+`,
+		`\[\[\s+-`,
+		`echo\s+"jdk`,
+		`echo\s+"java`,
+		`echo\s+"maven`,
+		`echo\s+"detected`,
+		`echo\s+"checking`,
+		`echo\s+"installing`,
+		`echo\s+"downloading`,
+		`echo\s+"building`,
+		`echo\s+"compiling`,
+		`echo\s+"running`,
+		`echo\s+"starting`,
+		`echo\s+"configuring`,
+		`echo\s+"setting\s+up`,
+		`echo\s+"required`,
+		`echo\s+"found`,
+		`echo\s+"not\s+found`,
+		`echo\s+"using\s+jdk`,
+		`echo\s+"using\s+java`,
+		`echo\s+"using\s+maven`,
+		`printf\s+.*jdk`,
+		`printf\s+.*java`,
+		`printf\s+.*version`,
+		`mkdir\s+-p\s+/opt`,
+		`mkdir\s+-p\s+/usr`,
+		`mkdir\s+-p\s+/tmp`,
+		`curl\s+-[fsS].*jdk`,
+		`curl\s+-[fsS].*java`,
+		`curl\s+-[fsS].*maven`,
+		`wget\s+.*jdk`,
+		`wget\s+.*java`,
+		`wget\s+.*maven`,
+		`tar\s+-xzf\s+.*jdk`,
+		`tar\s+-xzf\s+.*java`,
+		`rm\s+-rf\s+/tmp`,
+		`update-alternatives`,
+		`apt-get\s+install.*jdk`,
+		`apt-get\s+install.*java`,
+		`yum\s+install.*jdk`,
+		`yum\s+install.*java`,
 	}
 
 	for _, pattern := range uselessPatterns {
@@ -448,7 +517,10 @@ func convertShellToPowerShell(cmdStr string) string {
 			continue
 		}
 
-		// 转换 export VAR=value 为 $env:VAR = "value"
+		if isUselessShellCommand(part) {
+			continue
+		}
+
 		exportRegex := regexp.MustCompile(`^export\s+(\w+)\s*=\s*(.+)$`)
 		if matches := exportRegex.FindStringSubmatch(part); len(matches) == 3 {
 			varName := matches[1]
@@ -458,11 +530,31 @@ func convertShellToPowerShell(cmdStr string) string {
 			continue
 		}
 
+		varAssignRegex := regexp.MustCompile(`^(\w+)\s*=\s*\$\((.+)\)$`)
+		if matches := varAssignRegex.FindStringSubmatch(part); len(matches) == 3 {
+			continue
+		}
+
+		varAssignSimpleRegex := regexp.MustCompile(`^(\w+)\s*=\s*(.+)$`)
+		if matches := varAssignSimpleRegex.FindStringSubmatch(part); len(matches) == 3 {
+			if strings.Contains(matches[2], "$") || strings.Contains(matches[2], "`") {
+				continue
+			}
+		}
+
+		if strings.HasPrefix(part, "if ") || strings.HasPrefix(part, "fi") ||
+			strings.HasPrefix(part, "then") || strings.HasPrefix(part, "else") ||
+			strings.HasPrefix(part, "elif") || strings.HasPrefix(part, "do") ||
+			strings.HasPrefix(part, "done") || strings.HasPrefix(part, "while ") ||
+			strings.HasPrefix(part, "for ") || strings.HasPrefix(part, "case ") {
+			continue
+		}
+
 		convertedParts = append(convertedParts, part)
 	}
 
 	if len(convertedParts) == 0 {
-		return cmdStr
+		return ""
 	}
 
 	return strings.Join(convertedParts, "; ")
@@ -475,24 +567,36 @@ func simplifyCommand(cmdStr string) string {
 		return ""
 	}
 
-	lines := strings.Split(cmdStr, "\n")
-	var validLines []string
-
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if !isUselessShellCommand(line) {
-			validLines = append(validLines, line)
-		}
+	sep := "\n"
+	if strings.Contains(cmdStr, " && ") && !strings.Contains(cmdStr, "\n") {
+		sep = " && "
 	}
 
-	if len(validLines) == 0 {
+	parts := strings.Split(cmdStr, sep)
+	var validParts []string
+
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" || strings.HasPrefix(part, "#") {
+			continue
+		}
+		if isUselessShellCommand(part) {
+			continue
+		}
+		if isWindows() {
+			varAssignRegex := regexp.MustCompile(`^\w+\s*=\s*\$`)
+			if varAssignRegex.MatchString(part) {
+				continue
+			}
+		}
+		validParts = append(validParts, part)
+	}
+
+	if len(validParts) == 0 {
 		return ""
 	}
 
-	return strings.Join(validLines, " && ")
+	return strings.Join(validParts, " && ")
 }
 
 // cleanCommandPath 清理命令中的占位符路径
@@ -551,7 +655,7 @@ func detectBuildType(workspace string) string {
 
 // autoFixMavenEnvironment 自动修复 Maven 构建环境问题
 // 检测 JDK 版本和 Lombok 等注解处理器，自动创建 .mvn/jvm.config 解决兼容性问题
-func autoFixMavenEnvironment(buildID uint, workspace string) (bool, string) {
+func autoFixMavenEnvironment(buildID uint, workspace string, projectJDKVersion string) (bool, string) {
 	pomPath := filepath.Join(workspace, "pom.xml")
 	if _, err := os.Stat(pomPath); err != nil {
 		return false, ""
@@ -562,27 +666,25 @@ func autoFixMavenEnvironment(buildID uint, workspace string) (bool, string) {
 		return false, ""
 	}
 
-	hasLombok := strings.Contains(string(pomContent), "lombok")
-	hasMapStruct := strings.Contains(string(pomContent), "mapstruct")
-	hasAspectJ := strings.Contains(string(pomContent), "aspectj")
+	pomStr := string(pomContent)
+
+	hasLombok := strings.Contains(pomStr, "lombok")
+	hasMapStruct := strings.Contains(pomStr, "mapstruct")
+	hasAspectJ := strings.Contains(pomStr, "aspectj")
 
 	if !hasLombok && !hasMapStruct && !hasAspectJ {
 		return false, ""
 	}
 
-	jdkVersion := detectJDKVersion()
-	if jdkVersion == "" {
-		return false, ""
+	systemJDKVersion := detectJDKVersion()
+	systemJDKMajor, _ := parseJDKVersion(systemJDKVersion)
+
+	if systemJDKMajor == 0 {
+		return false, "无法检测系统 JDK 版本"
 	}
 
-	jdkMajor, _ := parseJDKVersion(jdkVersion)
-	if jdkMajor < 16 {
-		return false, ""
-	}
-
-	jvmConfigPath := filepath.Join(workspace, ".mvn", "jvm.config")
-	if _, err := os.Stat(jvmConfigPath); err == nil {
-		return false, ".mvn/jvm.config 已存在"
+	if systemJDKMajor < 16 {
+		return false, fmt.Sprintf("系统 JDK 版本为 %d，不需要修复", systemJDKMajor)
 	}
 
 	mvnDir := filepath.Join(workspace, ".mvn")
@@ -590,19 +692,173 @@ func autoFixMavenEnvironment(buildID uint, workspace string) (bool, string) {
 		return false, fmt.Sprintf("创建 .mvn 目录失败: %v", err)
 	}
 
-	jvmArgs := []string{
+	jvmConfigPath := filepath.Join(mvnDir, "jvm.config")
+	existingContent := ""
+	if content, err := os.ReadFile(jvmConfigPath); err == nil {
+		existingContent = string(content)
+	}
+
+	requiredOpens := []string{
 		"--add-opens jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED",
 		"--add-opens jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
 		"--add-opens jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
 		"--add-opens jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED",
+		"--add-opens jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED",
+		"--add-opens jdk.compiler/com.sun.tools.javac.jvm=ALL-UNNAMED",
+		"--add-opens jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
+		"--add-opens jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED",
+		"--add-opens jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED",
+		"--add-opens jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+		"--add-opens jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
 	}
 
-	jvmConfigContent := strings.Join(jvmArgs, "\n") + "\n"
-	if err := os.WriteFile(jvmConfigPath, []byte(jvmConfigContent), 0644); err != nil {
-		return false, fmt.Sprintf("写入 jvm.config 失败: %v", err)
+	var missingOpens []string
+	for _, open := range requiredOpens {
+		if !strings.Contains(existingContent, open) {
+			missingOpens = append(missingOpens, open)
+		}
 	}
 
-	info := fmt.Sprintf("自动修复: JDK %d + Lombok/MapStruct 兼容性问题，已创建 .mvn/jvm.config", jdkMajor)
+	if len(missingOpens) > 0 {
+		var jvmConfigContent string
+		if existingContent == "" {
+			jvmConfigContent = strings.Join(requiredOpens, "\n") + "\n"
+		} else {
+			jvmConfigContent = existingContent
+			if !strings.HasSuffix(jvmConfigContent, "\n") {
+				jvmConfigContent += "\n"
+			}
+			jvmConfigContent += strings.Join(missingOpens, "\n") + "\n"
+		}
+
+		if err := os.WriteFile(jvmConfigPath, []byte(jvmConfigContent), 0644); err != nil {
+			return false, fmt.Sprintf("写入 jvm.config 失败: %v", err)
+		}
+	}
+
+	compilerArgs := []string{
+		"-J--add-opens=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED",
+		"-J--add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
+		"-J--add-opens=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
+		"-J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED",
+		"-J--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED",
+		"-J--add-opens=jdk.compiler/com.sun.tools.javac.jvm=ALL-UNNAMED",
+		"-J--add-opens=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
+		"-J--add-opens=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED",
+		"-J--add-opens=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED",
+		"-J--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+		"-J--add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
+	}
+
+	pomModified := false
+
+	if !strings.Contains(pomStr, "maven-compiler-plugin") {
+		compilerPlugin := fmt.Sprintf(`
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.11.0</version>
+        <configuration>
+          <source>1.8</source>
+          <target>1.8</target>
+          <encoding>UTF-8</encoding>
+          <fork>true</fork>
+          <compilerArgs>
+%s
+          </compilerArgs>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+`, strings.Join(func() []string {
+			var lines []string
+			for _, arg := range compilerArgs {
+				lines = append(lines, fmt.Sprintf("            <arg>%s</arg>", arg))
+			}
+			return lines
+		}(), "\n"))
+
+		insertPos := strings.LastIndex(pomStr, "</project>")
+		if insertPos == -1 {
+			insertPos = len(pomStr)
+		}
+		newPomContent := pomStr[:insertPos] + compilerPlugin + pomStr[insertPos:]
+		if err := os.WriteFile(pomPath, []byte(newPomContent), 0644); err != nil {
+			return false, fmt.Sprintf("修改 pom.xml 失败: %v", err)
+		}
+		pomModified = true
+	} else {
+		re := regexp.MustCompile(`(?s)(<artifactId>maven-compiler-plugin</artifactId>)(.*?)(</plugin>)`)
+		matches := re.FindStringSubmatch(pomStr)
+		if len(matches) >= 3 {
+			pluginBlock := matches[0]
+
+			if !strings.Contains(pluginBlock, "<fork>true</fork>") {
+				pluginBlock = strings.Replace(pluginBlock, "</configuration>", "<fork>true</fork>\n        </configuration>", 1)
+			}
+
+			if !strings.Contains(pluginBlock, "<version>") {
+				pluginBlock = strings.Replace(pluginBlock, "</artifactId>", "</artifactId>\n        <version>3.11.0</version>", 1)
+			} else {
+				versionRe := regexp.MustCompile(`<version>\s*\d+\.\d+[^<]*\s*</version>`)
+				pluginBlock = versionRe.ReplaceAllString(pluginBlock, "<version>3.11.0</version>")
+			}
+
+			if !strings.Contains(pluginBlock, "<compilerArgs>") {
+				compilerArgsBlock := fmt.Sprintf(`<fork>true</fork>
+          <compilerArgs>
+%s
+          </compilerArgs>`, strings.Join(func() []string {
+					var lines []string
+					for _, arg := range compilerArgs {
+						lines = append(lines, fmt.Sprintf("            <arg>%s</arg>", arg))
+					}
+					return lines
+				}(), "\n"))
+
+				if strings.Contains(pluginBlock, "<configuration>") {
+					pluginBlock = strings.Replace(pluginBlock, "</configuration>",
+						compilerArgsBlock+"\n        </configuration>", 1)
+				} else {
+					pluginBlock = strings.Replace(pluginBlock, "</plugin>",
+						fmt.Sprintf("      <configuration>\n        %s\n      </configuration>\n    </plugin>", compilerArgsBlock), 1)
+				}
+			}
+
+			newPomContent := strings.Replace(pomStr, matches[0], pluginBlock, 1)
+			if newPomContent != pomStr {
+				if err := os.WriteFile(pomPath, []byte(newPomContent), 0644); err != nil {
+					return false, fmt.Sprintf("修改 pom.xml 失败: %v", err)
+				}
+				pomModified = true
+			}
+		}
+	}
+
+	versionInfo := fmt.Sprintf("JDK %d", systemJDKMajor)
+	if projectJDKVersion != "" {
+		projectJDKMajor, _ := parseJDKVersion(projectJDKVersion)
+		if projectJDKMajor != systemJDKMajor {
+			versionInfo = fmt.Sprintf("项目要求 JDK %s，但系统 JDK 为 %d", projectJDKVersion, systemJDKMajor)
+		}
+	}
+
+	var fixDetails []string
+	if len(missingOpens) > 0 {
+		fixDetails = append(fixDetails, fmt.Sprintf("创建 .mvn/jvm.config（%d 个 --add-opens）", len(requiredOpens)))
+	}
+	if pomModified {
+		fixDetails = append(fixDetails, "修改 pom.xml（升级 compiler 到 3.11.0 + 添加 -J--add-opens 编译参数 + fork=true）")
+	}
+
+	if len(fixDetails) == 0 {
+		return false, "无需修复"
+	}
+
+	info := fmt.Sprintf("自动修复: %s + Lombok/MapStruct 兼容性问题 → %s",
+		versionInfo, strings.Join(fixDetails, "；"))
 	logger.L.Infof("[构建] %s: buildID=%d", info, buildID)
 	return true, info
 }
@@ -640,13 +896,13 @@ func parseJDKVersion(version string) (int, string) {
 	return major, version
 }
 
-func shouldUseDockerBuild(workspace string, buildID uint) (string, bool) {
+func shouldUseDockerBuild(workspace string, buildID uint, userConfig *ProjectEnvConfig) (string, bool) {
 	dockerInfo := docker.GetDockerInfo()
 	if !dockerInfo.Available {
 		return "", false
 	}
 
-	profile := detectBuildEnvProfile(workspace)
+	profile := detectBuildEnvProfile(workspace, userConfig)
 	if profile == nil {
 		return "", false
 	}
@@ -674,7 +930,7 @@ func shouldUseDockerBuild(workspace string, buildID uint) (string, bool) {
 	return "", false
 }
 
-func detectBuildEnvProfile(workspace string) *docker.BuildEnvProfile {
+func detectBuildEnvProfile(workspace string, userConfig *ProjectEnvConfig) *docker.BuildEnvProfile {
 	buildType := detectBuildType(workspace)
 	profile := &docker.BuildEnvProfile{}
 
@@ -690,9 +946,28 @@ func detectBuildEnvProfile(workspace string) *docker.BuildEnvProfile {
 				profile.Framework = "spring-boot"
 			}
 		}
+		if userConfig != nil && userConfig.JDKVersion != "" {
+			profile.RequiredJDK = userConfig.JDKVersion
+		}
+		if profile.RequiredJDK == "" {
+			profile.RequiredJDK = detectJDKVersionFromSystem()
+		}
 	case "gradle":
 		profile.Language = "java"
 		profile.BuildTool = "gradle"
+		gradleFile := filepath.Join(workspace, "build.gradle")
+		if _, err := os.Stat(gradleFile); os.IsNotExist(err) {
+			gradleFile = filepath.Join(workspace, "build.gradle.kts")
+		}
+		if content, err := os.ReadFile(gradleFile); err == nil {
+			profile.RequiredJDK = extractJDKVersionFromGradle(string(content))
+		}
+		if userConfig != nil && userConfig.JDKVersion != "" {
+			profile.RequiredJDK = userConfig.JDKVersion
+		}
+		if profile.RequiredJDK == "" {
+			profile.RequiredJDK = detectJDKVersionFromSystem()
+		}
 	case "node", "nuxt":
 		profile.Language = "javascript"
 		profile.BuildTool = "npm"
@@ -716,6 +991,9 @@ func detectBuildEnvProfile(workspace string) *docker.BuildEnvProfile {
 				}
 			}
 		}
+		if userConfig != nil && userConfig.NodeVersion != "" {
+			profile.RequiredNode = userConfig.NodeVersion
+		}
 		if fileExistsInWorkspace(workspace, "pnpm-lock.yaml") {
 			profile.BuildTool = "pnpm"
 		} else if fileExistsInWorkspace(workspace, "yarn.lock") {
@@ -737,15 +1015,21 @@ func detectBuildEnvProfile(workspace string) *docker.BuildEnvProfile {
 				}
 			}
 		}
+		if userConfig != nil && userConfig.GoVersion != "" {
+			profile.RequiredGo = userConfig.GoVersion
+		}
 	default:
 		return nil
 	}
 
 	if profile.RequiredJDK == "" {
-		profile.RequiredJDK = "17"
+		profile.RequiredJDK = detectJDKVersionFromSystem()
 	}
 	if profile.RequiredNode == "" {
-		profile.RequiredNode = "18"
+		profile.RequiredNode = detectNodeVersionFromSystem()
+		if profile.RequiredNode == "" {
+			profile.RequiredNode = "18"
+		}
 	}
 	if profile.RequiredGo == "" {
 		profile.RequiredGo = "1.21"
@@ -772,6 +1056,91 @@ func extractJDKVersionFromPom(pomStr string) string {
 		}
 	}
 	return ""
+}
+
+func extractJDKVersionFromGradle(gradleStr string) string {
+	patterns := []string{
+		`sourceCompatibility\s*=\s*['"]?JavaVersion\.VERSION_([\d_]+)['"]?`,
+		`sourceCompatibility\s*=\s*['"]([\d.]+)['"]`,
+		`targetCompatibility\s*=\s*['"]?JavaVersion\.VERSION_([\d_]+)['"]?`,
+		`targetCompatibility\s*=\s*['"]([\d.]+)['"]`,
+	}
+	for _, pattern := range patterns {
+		re := regexp.MustCompile(pattern)
+		matches := re.FindStringSubmatch(gradleStr)
+		if len(matches) >= 2 {
+			v := strings.TrimSpace(strings.ReplaceAll(matches[1], "_", "."))
+			if strings.HasPrefix(v, "1.") {
+				return strings.TrimPrefix(v, "1.")
+			}
+			return v
+		}
+	}
+	return ""
+}
+
+func detectJDKVersionFromSystem() string {
+	cmd := exec.Command("java", "-version")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return ""
+	}
+	re := regexp.MustCompile(`version\s+"([^"]+)"`)
+	matches := re.FindStringSubmatch(string(output))
+	if len(matches) >= 2 {
+		version := matches[1]
+		parts := strings.Split(version, ".")
+		if len(parts) > 0 {
+			if parts[0] == "1" && len(parts) > 1 {
+				return parts[1]
+			}
+			return parts[0]
+		}
+	}
+	return ""
+}
+
+func detectNodeVersionFromSystem() string {
+	cmd := exec.Command("node", "--version")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return ""
+	}
+	re := regexp.MustCompile(`v?(\d+)`)
+	matches := re.FindStringSubmatch(string(output))
+	if len(matches) >= 2 {
+		return matches[1]
+	}
+	return ""
+}
+
+func parseProjectEnvConfig(envVars string) *ProjectEnvConfig {
+	if envVars == "" || envVars == "{}" {
+		return nil
+	}
+	var config ProjectEnvConfig
+	if err := json.Unmarshal([]byte(envVars), &config); err != nil {
+		return nil
+	}
+	if config.JDKVersion == "" && config.NodeVersion == "" && config.GoVersion == "" {
+		return nil
+	}
+	return &config
+}
+
+type ProjectEnvConfig struct {
+	JDKVersion  string `json:"JDK_VERSION"`
+	NodeVersion string `json:"NODE_VERSION"`
+	GoVersion   string `json:"GO_VERSION"`
+	AddJvmOpts  bool   `json:"ADD_JVM_OPTS"`
+}
+
+func (s *BuildService) getUserEnvConfig(projectID uint) *ProjectEnvConfig {
+	var project model.Project
+	if err := model.DB.First(&project, projectID).Error; err != nil {
+		return nil
+	}
+	return parseProjectEnvConfig(project.EnvVars)
 }
 
 func fileExistsInWorkspace(workspace, name string) bool {
@@ -870,13 +1239,43 @@ func (s *BuildService) runPipelineBuild(ctx context.Context, build *model.Build,
 		return fmt.Errorf("parse pipeline config: %w", err)
 	}
 
+	userConfig := s.getUserEnvConfig(build.ProjectID)
+
 	buildType := detectBuildType(workspace)
+	if buildType == "maven" && userConfig != nil && userConfig.JDKVersion != "" {
+		systemJDK := detectJDKVersion()
+		systemJDKMajor, _ := parseJDKVersion(systemJDK)
+		userJDKMajor, _ := parseJDKVersion(userConfig.JDKVersion)
+		if systemJDKMajor != 0 && userJDKMajor != 0 && systemJDKMajor != userJDKMajor {
+			warning := fmt.Sprintf("⚠️  版本不匹配警告：您选择了 JDK %s，但系统实际 JDK 版本为 %s",
+				userConfig.JDKVersion, systemJDK)
+			warning += "。建议使用 Docker 构建以确保版本正确。"
+			s.appendLog(build.ID, "执行构建", warning)
+			BroadcastLogFunc(build.ID, "执行构建", warning)
+			logger.L.Warnf("[构建] %s: buildID=%d", warning, build.ID)
+		}
+	}
+
 	if buildType == "maven" {
-		fixed, fixInfo := autoFixMavenEnvironment(build.ID, workspace)
+		profile := detectBuildEnvProfile(workspace, userConfig)
+		projectJDK := ""
+		if profile != nil {
+			projectJDK = profile.RequiredJDK
+			if userConfig != nil && userConfig.JDKVersion != "" {
+				projectJDK = userConfig.JDKVersion
+			}
+		}
+		fixed, fixInfo := autoFixMavenEnvironment(build.ID, workspace, projectJDK)
 		if fixed {
 			s.appendLog(build.ID, "执行构建", fmt.Sprintf("✅ %s", fixInfo))
 			BroadcastLogFunc(build.ID, "执行构建", fmt.Sprintf("✅ %s", fixInfo))
 		}
+	}
+
+	if dockerImage, ok := shouldUseDockerBuild(workspace, build.ID, userConfig); ok {
+		s.appendLog(build.ID, "执行构建", fmt.Sprintf("🐳 使用 Docker 镜像构建: %s", dockerImage))
+		BroadcastLogFunc(build.ID, "执行构建", fmt.Sprintf("🐳 使用 Docker 镜像构建: %s", dockerImage))
+		return s.runDockerBuild(ctx, build, workspace, dockerImage, buildType)
 	}
 
 	for _, stage := range pipelineCfg.Stages {
@@ -903,14 +1302,37 @@ func (s *BuildService) runPipelineBuild(ctx context.Context, build *model.Build,
 				s.appendLog(build.ID, stage.Name, fmt.Sprintf("执行: %s", cleanedCmd))
 				BroadcastLogFunc(build.ID, stage.Name, fmt.Sprintf("$ %s", cleanedCmd))
 
-				output, err := runCommand(ctx, cmd, workspace)
+				output, err := runCommand(ctx, cleanedCmd, workspace)
 				if len(output) > 0 {
 					s.appendLog(build.ID, stage.Name, string(output))
 					BroadcastLogFunc(build.ID, stage.Name, string(output))
 				}
 
 				if err != nil {
-					logger.L.Errorf("[构建] 流水线命令执行失败: buildID=%d, stage=%s, cmd=%s, err=%v", build.ID, stage.Name, cmd, err)
+					logger.L.Errorf("[构建] 流水线命令执行失败: buildID=%d, stage=%s, cmd=%s, err=%v", build.ID, stage.Name, cleanedCmd, err)
+
+					fixed, fixInfo := analyzeAndFixBuildError(build.ID, workspace, buildType, string(output), 1)
+					if fixed {
+						s.appendLog(build.ID, stage.Name, fmt.Sprintf("🔧 %s", fixInfo))
+						BroadcastLogFunc(build.ID, stage.Name, fmt.Sprintf("🔧 %s", fixInfo))
+						s.appendLog(build.ID, stage.Name, fmt.Sprintf("重试命令: %s", cleanedCmd))
+						BroadcastLogFunc(build.ID, stage.Name, fmt.Sprintf("$ (重试) %s", cleanedCmd))
+
+						output, retryErr := runCommand(ctx, cleanedCmd, workspace)
+						if len(output) > 0 {
+							s.appendLog(build.ID, stage.Name, string(output))
+							BroadcastLogFunc(build.ID, stage.Name, string(output))
+						}
+						if retryErr != nil {
+							s.appendLog(build.ID, stage.Name, "❌ 自动修复后重试仍失败")
+							BroadcastLogFunc(build.ID, stage.Name, "❌ 自动修复后重试仍失败")
+							return fmt.Errorf("command %q failed (even after auto-fix): %w", cleanedCmd, retryErr)
+						}
+						s.appendLog(build.ID, stage.Name, "✅ 自动修复后构建成功")
+						BroadcastLogFunc(build.ID, stage.Name, "✅ 自动修复后构建成功")
+						continue
+					}
+
 					return fmt.Errorf("command %q failed: %w", cleanedCmd, err)
 				}
 			}
@@ -937,12 +1359,46 @@ func (s *BuildService) runDefaultBuild(ctx context.Context, build *model.Build, 
 	s.appendLog(build.ID, "执行构建", fmt.Sprintf("检测到项目构建方式: %s", buildType))
 	BroadcastLogFunc(build.ID, "执行构建", fmt.Sprintf("🔍 自动检测项目构建方式: %s", buildType))
 
-	if dockerImage, ok := shouldUseDockerBuild(workspace, build.ID); ok {
+	userConfig := s.getUserEnvConfig(build.ProjectID)
+
+	var profile *docker.BuildEnvProfile
+	if buildType == "maven" || buildType == "node" || buildType == "nuxt" || buildType == "go" {
+		profile = detectBuildEnvProfile(workspace, userConfig)
+	}
+
+	if buildType == "maven" && userConfig != nil && userConfig.JDKVersion != "" {
+		systemJDK := detectJDKVersion()
+		systemJDKMajor, _ := parseJDKVersion(systemJDK)
+		userJDKMajor, _ := parseJDKVersion(userConfig.JDKVersion)
+		if systemJDKMajor != 0 && userJDKMajor != 0 && systemJDKMajor != userJDKMajor {
+			warning := fmt.Sprintf("⚠️  版本不匹配警告：您选择了 JDK %s，但系统实际 JDK 版本为 %s",
+				userConfig.JDKVersion, systemJDK)
+			if profile != nil && profile.RequiredJDK != "" {
+				projectJDKMajor, _ := parseJDKVersion(profile.RequiredJDK)
+				if projectJDKMajor != systemJDKMajor {
+					warning += fmt.Sprintf("，项目要求 JDK %s", profile.RequiredJDK)
+				}
+			}
+			warning += "。建议使用 Docker 构建以确保版本正确。"
+			s.appendLog(build.ID, "执行构建", warning)
+			BroadcastLogFunc(build.ID, "执行构建", warning)
+			logger.L.Warnf("[构建] %s: buildID=%d", warning, build.ID)
+		}
+	}
+
+	if dockerImage, ok := shouldUseDockerBuild(workspace, build.ID, userConfig); ok {
 		s.appendLog(build.ID, "执行构建", fmt.Sprintf("🐳 使用 Docker 镜像构建: %s", dockerImage))
 		BroadcastLogFunc(build.ID, "执行构建", fmt.Sprintf("🐳 使用 Docker 镜像构建: %s", dockerImage))
 
 		if buildType == "maven" {
-			fixed, fixInfo := autoFixMavenEnvironment(build.ID, workspace)
+			projectJDK := ""
+			if profile != nil {
+				projectJDK = profile.RequiredJDK
+				if userConfig != nil && userConfig.JDKVersion != "" {
+					projectJDK = userConfig.JDKVersion
+				}
+			}
+			fixed, fixInfo := autoFixMavenEnvironment(build.ID, workspace, projectJDK)
 			if fixed {
 				s.appendLog(build.ID, "执行构建", fmt.Sprintf("✅ %s", fixInfo))
 			}
@@ -951,8 +1407,15 @@ func (s *BuildService) runDefaultBuild(ctx context.Context, build *model.Build, 
 		return s.runDockerBuild(ctx, build, workspace, dockerImage, buildType)
 	}
 
+	projectJDK := ""
 	if buildType == "maven" {
-		fixed, fixInfo := autoFixMavenEnvironment(build.ID, workspace)
+		if profile != nil {
+			projectJDK = profile.RequiredJDK
+			if userConfig != nil && userConfig.JDKVersion != "" {
+				projectJDK = userConfig.JDKVersion
+			}
+		}
+		fixed, fixInfo := autoFixMavenEnvironment(build.ID, workspace, projectJDK)
 		if fixed {
 			s.appendLog(build.ID, "执行构建", fmt.Sprintf("✅ %s", fixInfo))
 			BroadcastLogFunc(build.ID, "执行构建", fmt.Sprintf("✅ %s", fixInfo))
@@ -1064,11 +1527,103 @@ func (s *BuildService) runDefaultBuild(ctx context.Context, build *model.Build, 
 		}
 		if err != nil {
 			logger.L.Errorf("[构建] 默认构建命令失败: buildID=%d, cmd=%s, err=%v", build.ID, cmd, err)
+
+			fixed, fixInfo := analyzeAndFixBuildError(build.ID, workspace, buildType, string(output), 1)
+			if fixed {
+				s.appendLog(build.ID, "执行构建", fmt.Sprintf("🔧 %s", fixInfo))
+				BroadcastLogFunc(build.ID, "执行构建", fmt.Sprintf("🔧 %s", fixInfo))
+				s.appendLog(build.ID, "执行构建", fmt.Sprintf("重试命令: %s", cmd))
+				BroadcastLogFunc(build.ID, "执行构建", fmt.Sprintf("$ (重试) %s", cmd))
+
+				output, retryErr := runCommand(ctx, cmd, workspace)
+				if len(output) > 0 {
+					s.appendLog(build.ID, "执行构建", string(output))
+					BroadcastLogFunc(build.ID, "执行构建", string(output))
+				}
+				if retryErr != nil {
+					s.appendLog(build.ID, "执行构建", "❌ 自动修复后重试仍失败")
+					BroadcastLogFunc(build.ID, "执行构建", "❌ 自动修复后重试仍失败")
+					return fmt.Errorf("command %q failed (even after auto-fix): %w", cmd, retryErr)
+				}
+				s.appendLog(build.ID, "执行构建", "✅ 自动修复后构建成功")
+				BroadcastLogFunc(build.ID, "执行构建", "✅ 自动修复后构建成功")
+				continue
+			}
+
 			return fmt.Errorf("command %q failed: %w", cmd, err)
 		}
 	}
 
 	return nil
+}
+
+func analyzeAndFixBuildError(buildID uint, workspace, buildType, errorOutput string, attempt int) (bool, string) {
+	if attempt > 2 {
+		return false, "已达到最大重试次数"
+	}
+
+	errorLower := strings.ToLower(errorOutput)
+
+	if strings.Contains(errorOutput, "does not export com.sun.tools.javac") ||
+		strings.Contains(errorOutput, "IllegalAccessError") ||
+		strings.Contains(errorOutput, "module jdk.compiler") {
+		fixed, info := autoFixMavenEnvironment(buildID, workspace, "")
+		if fixed {
+			return true, info
+		}
+		return false, "无法自动修复 JDK 模块兼容性问题"
+	}
+
+	if strings.Contains(errorLower, "lombok") && strings.Contains(errorLower, "error") {
+		if strings.Contains(errorOutput, "jdk.compiler") {
+			fixed, info := autoFixMavenEnvironment(buildID, workspace, "")
+			if fixed {
+				return true, info
+			}
+		}
+	}
+
+	if strings.Contains(errorLower, "cannot find symbol") || strings.Contains(errorLower, "找不到符号") {
+		if buildType == "maven" {
+			cmd := exec.Command("mvn", "clean", "install", "-DskipTests", "-q")
+			cmd.Dir = workspace
+			output, err := cmd.CombinedOutput()
+			if err == nil {
+				return true, "已执行 mvn install 修复依赖问题"
+			}
+			logger.L.Warnf("[构建] 自动执行 mvn install 失败: %v, output=%s", err, string(output))
+		}
+	}
+
+	if strings.Contains(errorLower, "out of memory") || strings.Contains(errorLower, "outofmemoryerror") {
+		if buildType == "maven" {
+			jvmConfigPath := filepath.Join(workspace, ".mvn", "jvm.config")
+			mvnDir := filepath.Join(workspace, ".mvn")
+			os.MkdirAll(mvnDir, 0755)
+
+			existingConfig := ""
+			if content, err := os.ReadFile(jvmConfigPath); err == nil {
+				existingConfig = string(content)
+			}
+
+			newConfig := existingConfig
+			if !strings.Contains(newConfig, "-Xmx") {
+				newConfig += "\n-Xmx4g\n-Xms1g\n"
+			}
+
+			if err := os.WriteFile(jvmConfigPath, []byte(newConfig), 0644); err == nil {
+				return true, "已增加 Maven 内存配置: -Xmx4g -Xms1g"
+			}
+		}
+	}
+
+	if strings.Contains(errorLower, "node") && strings.Contains(errorLower, "errno") {
+		if strings.Contains(errorLower, "econnreset") || strings.Contains(errorLower, "econnrefused") {
+			return false, "网络连接问题，建议检查网络或配置国内镜像源"
+		}
+	}
+
+	return false, "未识别的错误类型，无法自动修复"
 }
 
 func (s *BuildService) runDockerBuild(ctx context.Context, build *model.Build, workspace, dockerImage, buildType string) error {

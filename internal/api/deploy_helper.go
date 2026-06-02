@@ -416,14 +416,22 @@ func (h *DeployHelperHandler) generateRuleBasedPlan(analysisJSON json.RawMessage
 }
 
 type ApplyDeployPlanRequest struct {
-	Plan         json.RawMessage `json:"plan" binding:"required"`
-	Analysis     json.RawMessage `json:"analysis" binding:"required"`
-	GitURL       string          `json:"git_url" binding:"required"`
-	GitBranch    string          `json:"git_branch"`
-	GitAuthType  string          `json:"git_auth_type"`
-	GitUsername  string          `json:"git_username"`
-	GitPassword  string          `json:"git_password"`
-	GitKeyPath   string          `json:"git_key_path"`
+	Plan         json.RawMessage     `json:"plan" binding:"required"`
+	Analysis     json.RawMessage     `json:"analysis" binding:"required"`
+	GitURL       string              `json:"git_url" binding:"required"`
+	GitBranch    string              `json:"git_branch"`
+	GitAuthType  string              `json:"git_auth_type"`
+	GitUsername  string              `json:"git_username"`
+	GitPassword  string              `json:"git_password"`
+	GitKeyPath   string              `json:"git_key_path"`
+	EnvConfig    *BuildEnvConfig     `json:"env_config"`
+}
+
+type BuildEnvConfig struct {
+	JDKVersion   string `json:"jdk_version"`
+	NodeVersion  string `json:"node_version"`
+	GoVersion    string `json:"go_version"`
+	AddJvmOpts   bool   `json:"add_jvm_opts"`
 }
 
 func (h *DeployHelperHandler) ApplyDeployPlan(c *gin.Context) {
@@ -464,6 +472,24 @@ func (h *DeployHelperHandler) ApplyDeployPlan(c *gin.Context) {
 		description = description[:509] + "..."
 	}
 
+	envVarsJSON := "{}"
+	if req.EnvConfig != nil {
+		envConfig := map[string]interface{}{}
+		if req.EnvConfig.JDKVersion != "" {
+			envConfig["JDK_VERSION"] = req.EnvConfig.JDKVersion
+		}
+		if req.EnvConfig.NodeVersion != "" {
+			envConfig["NODE_VERSION"] = req.EnvConfig.NodeVersion
+		}
+		if req.EnvConfig.GoVersion != "" {
+			envConfig["GO_VERSION"] = req.EnvConfig.GoVersion
+		}
+		envConfig["ADD_JVM_OPTS"] = req.EnvConfig.AddJvmOpts
+		if data, err := json.Marshal(envConfig); err == nil {
+			envVarsJSON = string(data)
+		}
+	}
+
 	project := model.Project{
 		Name:        projectName,
 		Description: description,
@@ -475,6 +501,7 @@ func (h *DeployHelperHandler) ApplyDeployPlan(c *gin.Context) {
 		GitPassword: req.GitPassword,
 		GitKeyPath:  req.GitKeyPath,
 		DeployType:  plan.DeployType,
+		EnvVars:     envVarsJSON,
 		UserID:      middleware.GetUserID(c),
 		Status:      1,
 	}

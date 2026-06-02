@@ -41,6 +41,10 @@
           <el-icon><Upload /></el-icon>
           <span>部署记录</span>
         </el-menu-item>
+        <el-menu-item index="/jars">
+          <el-icon><Box /></el-icon>
+          <span>Jar包部署</span>
+        </el-menu-item>
         <el-menu-item index="/servers">
           <el-icon><Monitor /></el-icon>
           <span>服务器管理</span>

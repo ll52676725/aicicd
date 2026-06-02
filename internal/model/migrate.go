@@ -75,6 +75,8 @@ func autoMigrate() error {
 		&Deploy{},
 		&DeployHost{},
 		&Server{},
+		&JarDeployment{},
+		&JarLog{},
 	)
 }
 

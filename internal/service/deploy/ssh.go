@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -238,6 +239,33 @@ func (s *SSHDeployer) deployToHost(hostAddr, sourceDir string) error {
 	for _, cmd := range s.config.PostCommands {
 		output, exitCode, err := client.RunCommand(cmd)
 		if err != nil || exitCode != 0 {
+			fixed, fixInfo, retryCmd := analyzeAndFixDeployError(client, cmd, output)
+			if fixed {
+				logger.L.Infof("[SSH部署] 部署自愈: host=%s, fix=%s", hostAddr, fixInfo)
+				s.appendDeployLog(deployHost.ID, fmt.Sprintf("🔧 %s", fixInfo))
+
+				if retryCmd != "" {
+					s.appendDeployLog(deployHost.ID, fmt.Sprintf("重试命令: %s", retryCmd))
+					output, exitCode, err = client.RunCommand(retryCmd)
+					if err == nil && exitCode == 0 {
+						s.appendDeployLog(deployHost.ID, "✅ 自动修复后启动成功")
+						logger.L.Infof("[SSH部署] 主机部署自愈成功: host=%s", hostAddr)
+						continue
+					}
+				} else {
+					s.appendDeployLog(deployHost.ID, fmt.Sprintf("重试命令: %s", cmd))
+					output, exitCode, err = client.RunCommand(cmd)
+					if err == nil && exitCode == 0 {
+						s.appendDeployLog(deployHost.ID, "✅ 自动修复后启动成功")
+						logger.L.Infof("[SSH部署] 主机部署自愈成功: host=%s", hostAddr)
+						continue
+					}
+				}
+
+				s.appendDeployLog(deployHost.ID, "❌ 自动修复后重试仍失败")
+				logger.L.Errorf("[SSH部署] 主机部署自愈失败: host=%s", hostAddr)
+			}
+
 			s.updateHostStatus(deployHost.ID, model.DeployStatusFailed, output)
 			logger.L.Errorf("[SSH部署] 后置命令执行失败: host=%s, cmd=%s, exitCode=%d", hostAddr, cmd, exitCode)
 			return fmt.Errorf("post command %q failed: %s", cmd, output)
@@ -346,4 +374,97 @@ func (s *SSHDeployer) updateHostStatus(hostID uint, status, log string) {
 		updates["log"] = log
 	}
 	model.DB.Model(&model.DeployHost{}).Where("id = ?", hostID).Updates(updates)
+}
+
+func (s *SSHDeployer) appendDeployLog(hostID uint, log string) {
+	var host model.DeployHost
+	if err := model.DB.First(&host, hostID).Error; err != nil {
+		return
+	}
+	existingLog := host.Log
+	if existingLog != "" {
+		existingLog += "\n"
+	}
+	model.DB.Model(&host).Update("log", existingLog+log)
+}
+
+func analyzeAndFixDeployError(client *ssh.Client, failedCmd string, errorOutput string) (bool, string, string) {
+	errorLower := strings.ToLower(errorOutput)
+	cmdLower := strings.ToLower(failedCmd)
+
+	if strings.Contains(errorLower, "address already in use") || strings.Contains(errorLower, "端口已被占用") {
+		portRegex := regexp.MustCompile(`(\d+)`)
+		matches := portRegex.FindAllString(errorOutput, -1)
+		for _, match := range matches {
+			port := match
+			killCmd := fmt.Sprintf("fuser -k %s/tcp 2>/dev/null || lsof -ti:%s | xargs kill -9 2>/dev/null || netstat -tlnp 2>/dev/null | grep :%s | awk '{print $7}' | cut -d'/' -f1 | xargs kill -9 2>/dev/null || true", port, port, port)
+			_, _, err := client.RunCommand(killCmd)
+			if err == nil {
+				return true, fmt.Sprintf("检测到端口 %s 被占用，已尝试杀掉占用进程", port), failedCmd
+			}
+		}
+		return true, "检测到端口被占用，已尝试杀掉占用进程", failedCmd
+	}
+
+	if strings.Contains(errorLower, "permission denied") || strings.Contains(errorLower, "权限不够") {
+		if strings.Contains(cmdLower, "java") || strings.Contains(cmdLower, "jar") || strings.Contains(cmdLower, "python") || strings.Contains(cmdLower, "node") {
+			chmodCmd := fmt.Sprintf("chmod +x %s 2>/dev/null || true", strings.Join(strings.Fields(failedCmd)[:1], " "))
+			targetPath := ""
+			for _, field := range strings.Fields(failedCmd) {
+				if strings.HasSuffix(field, ".jar") || strings.HasSuffix(field, ".sh") || strings.HasSuffix(field, ".py") {
+					targetPath = field
+					break
+				}
+			}
+			if targetPath != "" {
+				chmodCmd = fmt.Sprintf("chmod +x %s && chmod -R 755 $(dirname %s) 2>/dev/null || true", targetPath, targetPath)
+			}
+			_, _, err := client.RunCommand(chmodCmd)
+			if err == nil {
+				return true, "检测到权限不足，已尝试添加执行权限", failedCmd
+			}
+		}
+		return true, "检测到权限不足，已尝试添加执行权限", failedCmd
+	}
+
+	if (strings.Contains(cmdLower, "java") || strings.Contains(cmdLower, "-jar")) && (strings.Contains(errorLower, "outofmemory") || strings.Contains(errorLower, "内存不足")) {
+		if !strings.Contains(failedCmd, "-Xmx") && !strings.Contains(failedCmd, "-Xms") {
+			fields := strings.Fields(failedCmd)
+			var newCmd []string
+			for i, field := range fields {
+				newCmd = append(newCmd, field)
+				if i == 0 && (field == "java" || strings.HasSuffix(field, "java")) {
+					newCmd = append(newCmd, "-Xmx4g", "-Xms1g")
+				}
+			}
+			if len(newCmd) > len(fields) {
+				return true, "检测到内存不足，已自动增加 JVM 内存参数: -Xmx4g -Xms1g", strings.Join(newCmd, " ")
+			}
+		}
+	}
+
+	if strings.Contains(errorLower, "no such file or directory") || strings.Contains(errorLower, "没有那个文件或目录") {
+		fields := strings.Fields(failedCmd)
+		for _, field := range fields {
+			if strings.HasPrefix(field, "/") || strings.Contains(field, "./") || strings.HasSuffix(field, ".jar") || strings.HasSuffix(field, ".sh") {
+				mkdirCmd := fmt.Sprintf("mkdir -p $(dirname %s) 2>/dev/null || true", field)
+				client.RunCommand(mkdirCmd)
+				return true, fmt.Sprintf("检测到路径不存在: %s，已尝试创建目录", field), failedCmd
+			}
+		}
+	}
+
+	if strings.Contains(errorLower, "connection refused") || strings.Contains(errorLower, "connect") {
+		return false, "检测到网络连接问题，请检查目标服务是否正常运行", ""
+	}
+
+	if strings.Contains(errorLower, "classnotfound") || strings.Contains(errorLower, "找不到类") {
+		return false, "检测到类缺失错误，可能是依赖打包不完整，请检查构建配置", ""
+	}
+
+	if strings.Contains(errorLower, "syntax error") || strings.Contains(errorLower, "语法错误") {
+		return false, "检测到命令语法错误，请检查命令配置", ""
+	}
+
+	return false, "未识别的错误类型，无法自动修复", ""
 }

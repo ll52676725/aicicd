@@ -630,7 +630,13 @@ const applyPlan = async () => {
       git_auth_type: repoForm.git_auth_type,
       git_username: repoForm.git_username,
       git_password: repoForm.git_password,
-      git_key_path: repoForm.git_key_path
+      git_key_path: repoForm.git_key_path,
+      env_config: {
+        jdk_version: envConfig.jdk_version,
+        node_version: envConfig.node_version,
+        go_version: envConfig.go_version,
+        add_jvm_opts: envConfig.add_jvm_opts
+      }
     })
     applyResult.value = res
     applySuccess.value = !!res.build

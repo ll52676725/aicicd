@@ -73,6 +73,12 @@ const routes = [
         meta: { title: '部署记录' }
       },
       {
+        path: 'jars',
+        name: 'JarDeployList',
+        component: () => import('../views/JarDeployList.vue'),
+        meta: { title: 'Jar包部署' }
+      },
+      {
         path: 'servers',
         name: 'ServerList',
         component: () => import('../views/ServerList.vue'),

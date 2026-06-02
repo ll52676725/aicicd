@@ -187,6 +187,33 @@ export const serverAPI = {
 }
 
 /**
+ * Jar包部署管理 API
+ * @property {Function} upload - 上传Jar包（multipart/form-data）
+ * @property {Function} list - 获取部署列表（支持分页和筛选）
+ * @property {Function} get - 获取单个部署详情
+ * @property {Function} start - 启动Jar应用
+ * @property {Function} stop - 停止Jar应用
+ * @property {Function} restart - 重启Jar应用
+ * @property {Function} healthCheck - 健康检查
+ * @property {Function} getLogs - 获取运行日志
+ * @property {Function} remove - 删除部署
+ */
+export const jarAPI = {
+  upload: (formData) => request.post('/jars/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 300000
+  }),
+  list: (params) => request.get('/jars', { params }),
+  get: (id) => request.get(`/jars/${id}`),
+  start: (id, data) => request.post(`/jars/${id}/start`, data || {}),
+  stop: (id) => request.post(`/jars/${id}/stop`),
+  restart: (id) => request.post(`/jars/${id}/restart`),
+  healthCheck: (id) => request.post(`/jars/${id}/health-check`),
+  getLogs: (id, params) => request.get(`/jars/${id}/logs`, { params }),
+  remove: (id) => request.delete(`/jars/${id}`)
+}
+
+/**
  * 仪表盘 API
  * @property {Function} stats - 获取仪表盘统计数据（项目数、构建数、成功率等）
  */
