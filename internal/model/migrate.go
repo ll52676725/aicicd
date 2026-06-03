@@ -77,6 +77,8 @@ func autoMigrate() error {
 		&Server{},
 		&JarDeployment{},
 		&JarLog{},
+		&Middleware{},
+		&MiddlewareInstallLog{},
 	)
 }
 

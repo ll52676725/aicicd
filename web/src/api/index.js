@@ -220,3 +220,34 @@ export const jarAPI = {
 export const dashboardAPI = {
   stats: () => request.get('/dashboard/stats')
 }
+
+/**
+ * 中间件管理 API
+ * @property {Function} list - 获取中间件列表
+ * @property {Function} get - 获取单个中间件详情
+ * @property {Function} save - 保存中间件（手动添加）
+ * @property {Function} remove - 删除中间件
+ * @property {Function} setDefault - 设置默认版本
+ * @property {Function} getLogs - 获取安装日志
+ * @property {Function} detectJDK - 检测系统JDK环境
+ * @property {Function} getJDKVersions - 获取可安装的JDK版本
+ * @property {Function} installJDK - 安装JDK
+ * @property {Function} detectRedis - 检测系统Redis环境
+ * @property {Function} getRedisVersions - 获取可安装的Redis版本
+ * @property {Function} installRedis - 安装Redis
+ */
+export const middlewareAPI = {
+  list: (params) => request.get('/middlewares', { params }),
+  get: (id) => request.get(`/middlewares/${id}`),
+  save: (data) => request.post('/middlewares', data),
+  remove: (id) => request.delete(`/middlewares/${id}`),
+  setDefault: (id) => request.post(`/middlewares/${id}/default`),
+  getLogs: (id) => request.get(`/middlewares/${id}/logs`),
+  getVersions: (params) => request.get('/middlewares/versions', { params }),
+  detectJDK: (data) => request.post('/middlewares/jdk/detect', data || {}),
+  getJDKVersions: () => request.get('/middlewares/jdk/versions'),
+  installJDK: (data) => request.post('/middlewares/jdk/install', data),
+  detectRedis: (data) => request.post('/middlewares/redis/detect', data || {}),
+  getRedisVersions: () => request.get('/middlewares/redis/versions'),
+  installRedis: (data) => request.post('/middlewares/redis/install', data)
+}

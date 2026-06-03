@@ -83,6 +83,12 @@ const routes = [
         name: 'ServerList',
         component: () => import('../views/ServerList.vue'),
         meta: { title: '服务器管理' }
+      },
+      {
+        path: 'middlewares',
+        name: 'MiddlewareList',
+        component: () => import('../views/MiddlewareList.vue'),
+        meta: { title: '中间件管理' }
       }
     ]
   }

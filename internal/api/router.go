@@ -145,5 +145,35 @@ func SetupRouter(engine *gin.Engine) {
 				jars.DELETE("/:id", jarHandler.Delete)
 			}
 		}
+
+		middlewareHandler := NewMiddlewareHandler()
+		{
+			middlewares := authorized.Group("/middlewares")
+			{
+				middlewares.GET("", middlewareHandler.ListMiddlewares)
+				middlewares.GET("/versions", middlewareHandler.GetMiddlewareVersions)
+				middlewares.GET("/:id", middlewareHandler.GetMiddleware)
+				middlewares.POST("", middlewareHandler.SaveMiddleware)
+				middlewares.DELETE("/:id", middlewareHandler.DeleteMiddleware)
+				middlewares.POST("/:id/default", middlewareHandler.SetDefaultMiddleware)
+				middlewares.GET("/:id/logs", middlewareHandler.GetInstallLogs)
+
+				// JDK 相关接口
+				jdk := middlewares.Group("/jdk")
+				{
+					jdk.POST("/detect", middlewareHandler.DetectJDK)
+					jdk.GET("/versions", middlewareHandler.GetAvailableJDKVersions)
+					jdk.POST("/install", middlewareHandler.InstallJDK)
+				}
+
+				// Redis 相关接口
+				redis := middlewares.Group("/redis")
+				{
+					redis.POST("/detect", middlewareHandler.DetectRedis)
+					redis.GET("/versions", middlewareHandler.GetAvailableRedisVersions)
+					redis.POST("/install", middlewareHandler.InstallRedis)
+				}
+			}
+		}
 	}
 }

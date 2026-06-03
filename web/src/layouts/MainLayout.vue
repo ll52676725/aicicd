@@ -49,6 +49,10 @@
           <el-icon><Monitor /></el-icon>
           <span>服务器管理</span>
         </el-menu-item>
+        <el-menu-item index="/middlewares">
+          <el-icon><Setting /></el-icon>
+          <span>中间件管理</span>
+        </el-menu-item>
       </el-menu>
     </el-aside>
 
@@ -148,7 +152,8 @@ const handleCommand = async (cmd) => {
 
 .aside {
   background: #001529;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .logo {
