@@ -89,6 +89,30 @@ const routes = [
         name: 'MiddlewareList',
         component: () => import('../views/MiddlewareList.vue'),
         meta: { title: '中间件管理' }
+      },
+      {
+        path: 'adventure',
+        name: 'Adventure',
+        component: () => import('../views/game/Adventure.vue'),
+        meta: { title: '个人冒险' }
+      },
+      {
+        path: 'quests',
+        name: 'QuestHall',
+        component: () => import('../views/game/QuestHall.vue'),
+        meta: { title: '任务大厅' }
+      },
+      {
+        path: 'boss',
+        name: 'BossBattle',
+        component: () => import('../views/game/BossBattle.vue'),
+        meta: { title: 'Boss战场' }
+      },
+      {
+        path: 'inventory',
+        name: 'Inventory',
+        component: () => import('../views/game/Inventory.vue'),
+        meta: { title: '装备背包' }
       }
     ]
   }

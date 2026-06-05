@@ -14,7 +14,12 @@
         <div class="card-header">
           <span>中间件管理</span>
           <div class="header-actions">
-            <el-select v-model="selectedServerId" placeholder="请先在服务器管理中添加服务器" style="width: 280px; margin-right: 16px" @change="handleServerChange">
+            <el-select
+              v-model="selectedServerId"
+              placeholder="请先在服务器管理中添加服务器"
+              style="width: 280px; margin-right: 16px"
+              @change="handleServerChange"
+            >
               <el-option
                 v-for="server in serverList"
                 :key="server.id"
@@ -32,7 +37,6 @@
         </div>
       </template>
 
-      <!-- 操作栏 -->
       <div class="action-bar">
         <el-button @click="openAddDialog" :disabled="!hasServerSelected">
           <el-icon><Plus /></el-icon>
@@ -44,7 +48,6 @@
         </el-button>
       </div>
 
-      <!-- 中间件列表 -->
       <el-table :data="middlewareList" style="width: 100%" v-loading="loading">
         <el-table-column prop="id" label="ID" width="60" />
         <el-table-column prop="name" label="名称" min-width="120" />
@@ -69,10 +72,10 @@
         <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
         <el-table-column label="操作" width="360" fixed="right">
           <template #default="{ row }">
-            <el-button type="primary" link @click="handleDetectForRow(row)" :loading="detecting">
+            <el-button type="primary" link @click="handleDetect" :loading="detecting">
               <el-icon><Search /></el-icon>检测环境
             </el-button>
-            <el-button type="success" link @click="openInstallDialogForRow(row)" :disabled="row.status === 'installing'">
+            <el-button type="success" link @click="openInstallDialog" :disabled="row.status === 'installing'">
               <el-icon><Download /></el-icon>安装新版本
             </el-button>
             <el-button v-if="row.status === 'installing'" link @click="viewLogs(row)">查看进度</el-button>
@@ -83,10 +86,12 @@
         </el-table-column>
       </el-table>
 
-      <el-empty v-if="!loading && middlewareList.length === 0" :description="hasServerSelected ? '暂无中间件，点击表格行中的「检测环境」或「安装新版本」开始使用' : '请先选择目标服务器'" />
+      <el-empty
+        v-if="!loading && middlewareList.length === 0"
+        :description="hasServerSelected ? '暂无中间件，点击表格行中的「检测环境」或「安装新版本」开始使用' : '请先选择目标服务器'"
+      />
     </el-card>
 
-    <!-- 安装新版本对话框 -->
     <el-dialog v-model="showInstallDialog" :title="`在${currentServerName}安装${activeType.toUpperCase()}`" width="600px" destroy-on-close>
       <el-form :model="installForm" label-width="100px">
         <el-form-item label="版本选择">
@@ -121,7 +126,6 @@
       </template>
     </el-dialog>
 
-    <!-- 手动添加对话框 -->
     <el-dialog v-model="showAddDialog" :title="`在${currentServerName}手动添加中间件`" width="500px" destroy-on-close>
       <el-form :model="addForm" :rules="addRules" ref="addFormRef" label-width="100px">
         <el-form-item label="类型" prop="type">
@@ -131,7 +135,14 @@
           </el-select>
         </el-form-item>
         <el-form-item label="版本" prop="version">
-          <el-select v-model="addForm.version" placeholder="请选择版本" @change="handleAddVersionChange" filterable :loading="loadingVersions" style="width: 100%">
+          <el-select
+            v-model="addForm.version"
+            placeholder="请选择版本"
+            @change="handleAddVersionChange"
+            filterable
+            :loading="loadingVersions"
+            style="width: 100%"
+          >
             <el-option
               v-for="ver in versionOptions"
               :key="ver.version + (ver.distribution || '')"
@@ -159,7 +170,6 @@
       </template>
     </el-dialog>
 
-    <!-- 日志查看对话框 -->
     <el-dialog v-model="showLogDialog" :title="'安装日志 - ' + logMiddlewareName" width="800px" destroy-on-close>
       <div class="log-toolbar">
         <el-button size="small" @click="refreshLogs" :loading="loadingLogs">
@@ -195,24 +205,22 @@ const detecting = ref(false)
 const installing = ref(false)
 const saving = ref(false)
 const loadingLogs = ref(false)
+const loadingVersions = ref(false)
 
 const activeType = ref('jdk')
 const selectedServerId = ref(null)
 const middlewareList = ref([])
 const serverList = ref([])
 
-// 当前选中的服务器名称
 const currentServerName = computed(() => {
   const server = serverList.value.find(s => s.id === selectedServerId.value)
   return server ? server.name : '未选择'
 })
 
-// 是否已选择服务器
 const hasServerSelected = computed(() => {
   return selectedServerId.value !== null && selectedServerId.value > 0
 })
 
-// 安装对话框
 const showInstallDialog = ref(false)
 const availableVersions = ref([])
 const selectedVersion = ref(null)
@@ -224,10 +232,8 @@ const installForm = reactive({
   password: ''
 })
 
-// 手动添加对话框
 const showAddDialog = ref(false)
 const addFormRef = ref()
-const loadingVersions = ref(false)
 const versionOptions = ref([])
 const addForm = reactive({
   type: 'jdk',
@@ -236,6 +242,7 @@ const addForm = reactive({
   install_path: '',
   remark: ''
 })
+
 const addRules = {
   type: [{ required: true, message: '请选择类型', trigger: 'change' }],
   name: [{ required: true, message: '请输入名称', trigger: 'blur' }],
@@ -243,7 +250,6 @@ const addRules = {
   install_path: [{ required: true, message: '请输入安装路径', trigger: 'blur' }]
 }
 
-// 日志对话框
 const showLogDialog = ref(false)
 const logMiddlewareName = ref('')
 const logMiddlewareId = ref(null)
@@ -252,7 +258,6 @@ const logBottom = ref(null)
 const autoRefresh = ref(true)
 let refreshTimer = null
 
-// 状态标签类型映射
 const statusType = (s) => ({
   not_installed: 'info',
   installing: 'warning',
@@ -261,7 +266,6 @@ const statusType = (s) => ({
   referenced: ''
 }[s] || 'info')
 
-// 状态文本映射
 const statusText = (s) => ({
   not_installed: '未安装',
   installing: '安装中',
@@ -270,21 +274,18 @@ const statusText = (s) => ({
   referenced: '已引用'
 }[s] || s)
 
-// 来源类型映射
 const sourceType = (s) => ({
   auto: 'primary',
   manual: 'success',
   system: 'info'
 }[s] || 'info')
 
-// 来源文本映射
 const sourceText = (s) => ({
   auto: '自动安装',
   manual: '手动添加',
   system: '系统检测'
 }[s] || s)
 
-// 格式化时间
 const formatTime = (t) => {
   if (!t) return ''
   const d = new Date(t)
@@ -292,17 +293,14 @@ const formatTime = (t) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
-// 切换目标服务器
 const handleServerChange = () => {
   loadMiddlewareList()
 }
 
-// 切换中间件类型
 const handleTypeChange = () => {
   loadMiddlewareList()
 }
 
-// 加载中间件列表（按当前选中的服务器筛选）
 const loadMiddlewareList = async () => {
   loading.value = true
   try {
@@ -311,7 +309,6 @@ const loadMiddlewareList = async () => {
       return
     }
     const result = await middlewareAPI.list({ type: activeType.value })
-    // 按当前选中的服务器筛选
     middlewareList.value = (result.list || []).filter(item => item.server_id === selectedServerId.value)
   } catch (e) {
     console.error('加载中间件列表失败:', e)
@@ -320,13 +317,23 @@ const loadMiddlewareList = async () => {
   }
 }
 
-// 刷新列表
 const refreshList = () => {
   loadMiddlewareList()
 }
 
-// 检测环境（基于表格行操作，检测当前选中的服务器）
-const handleDetectForRow = async () => {
+const loadServerList = async () => {
+  try {
+    const result = await serverAPI.listByType('ssh')
+    serverList.value = Array.isArray(result) ? result : (result.list || [])
+    if (serverList.value.length > 0 && !selectedServerId.value) {
+      selectedServerId.value = serverList.value[0].id
+    }
+  } catch (e) {
+    console.error('加载服务器列表失败:', e)
+  }
+}
+
+const handleDetect = async () => {
   if (!hasServerSelected.value) {
     ElMessage.warning('请先选择目标服务器')
     return
@@ -349,12 +356,7 @@ const handleDetectForRow = async () => {
   }
 }
 
-// 安装新版本（基于表格行操作，安装到当前选中的服务器）
-const openInstallDialogForRow = async () => {
-  if (!hasServerSelected.value) {
-    ElMessage.warning('请先选择目标服务器')
-    return
-  }
+const resetInstallForm = () => {
   installForm.version = ''
   installForm.distribution = ''
   installForm.install_path = ''
@@ -362,7 +364,14 @@ const openInstallDialogForRow = async () => {
   installForm.password = ''
   selectedVersion.value = null
   availableVersions.value = []
+}
 
+const openInstallDialog = async () => {
+  if (!hasServerSelected.value) {
+    ElMessage.warning('请先选择目标服务器')
+    return
+  }
+  resetInstallForm()
   try {
     let result
     if (activeType.value === 'jdk') {
@@ -377,22 +386,6 @@ const openInstallDialogForRow = async () => {
   }
 }
 
-// 加载服务器列表（从服务器管理获取）
-const loadServerList = async () => {
-  try {
-    const result = await serverAPI.listByType('ssh')
-    // 后端返回的是数组，不是 { list: [...] } 格式
-    serverList.value = Array.isArray(result) ? result : (result.list || [])
-    // 自动选中第一个服务器
-    if (serverList.value.length > 0 && !selectedServerId.value) {
-      selectedServerId.value = serverList.value[0].id
-    }
-  } catch (e) {
-    console.error('加载服务器列表失败:', e)
-  }
-}
-
-// 版本选择变化
 const handleVersionChange = () => {
   selectedVersion.value = availableVersions.value.find(v => v.version === installForm.version)
   if (selectedVersion.value) {
@@ -400,13 +393,11 @@ const handleVersionChange = () => {
   }
 }
 
-// 确认安装（使用顶部选中的服务器）
 const confirmInstall = async () => {
   if (!installForm.version) {
     ElMessage.warning('请选择要安装的版本')
     return
   }
-
   installing.value = true
   try {
     let middleware
@@ -429,8 +420,6 @@ const confirmInstall = async () => {
     ElMessage.success('安装任务已启动')
     showInstallDialog.value = false
     loadMiddlewareList()
-
-    // 自动打开日志
     setTimeout(() => {
       viewLogs(middleware)
     }, 500)
@@ -441,12 +430,11 @@ const confirmInstall = async () => {
   }
 }
 
-// 加载版本选项列表
 const loadVersionOptions = async (type) => {
   loadingVersions.value = true
   try {
     const params = { type: type }
-    if (selectedServerId.value !== null && selectedServerId.value !== undefined) {
+    if (selectedServerId.value) {
       params.server_id = selectedServerId.value
     }
     const result = await middlewareAPI.getVersions(params)
@@ -459,29 +447,7 @@ const loadVersionOptions = async (type) => {
   }
 }
 
-// 手动添加对话框中类型变化
-const handleAddTypeChange = () => {
-  addForm.version = ''
-  addForm.name = ''
-  addForm.install_path = ''
-  loadVersionOptions(addForm.type)
-}
-
-// 手动添加对话框中版本变化
-const handleAddVersionChange = () => {
-  const selected = versionOptions.value.find(v => v.version === addForm.version)
-  if (selected) {
-    addForm.name = selected.name
-    addForm.install_path = selected.install_path
-  }
-}
-
-// 打开手动添加对话框（使用顶部选中的服务器）
-const openAddDialog = () => {
-  if (!hasServerSelected.value) {
-    ElMessage.warning('请先选择目标服务器')
-    return
-  }
+const resetAddForm = () => {
   Object.assign(addForm, {
     type: activeType.value,
     name: '',
@@ -490,18 +456,39 @@ const openAddDialog = () => {
     remark: ''
   })
   versionOptions.value = []
+}
+
+const openAddDialog = () => {
+  if (!hasServerSelected.value) {
+    ElMessage.warning('请先选择目标服务器')
+    return
+  }
+  resetAddForm()
   showAddDialog.value = true
   loadVersionOptions(activeType.value)
 }
 
-// 确认添加（使用顶部选中的服务器）
+const handleAddTypeChange = () => {
+  addForm.version = ''
+  addForm.name = ''
+  addForm.install_path = ''
+  loadVersionOptions(addForm.type)
+}
+
+const handleAddVersionChange = () => {
+  const selected = versionOptions.value.find(v => v.version === addForm.version)
+  if (selected) {
+    addForm.name = selected.name
+    addForm.install_path = selected.install_path
+  }
+}
+
 const confirmAdd = async () => {
   try {
     await addFormRef.value.validate()
   } catch (e) {
     return
   }
-
   saving.value = true
   try {
     await middlewareAPI.save({
@@ -518,7 +505,6 @@ const confirmAdd = async () => {
   }
 }
 
-// 设置默认版本
 const setDefault = async (row) => {
   try {
     await middlewareAPI.setDefault(row.id)
@@ -529,7 +515,6 @@ const setDefault = async (row) => {
   }
 }
 
-// 删除中间件
 const handleDelete = async (row) => {
   try {
     await ElMessageBox.confirm(
@@ -543,28 +528,23 @@ const handleDelete = async (row) => {
   } catch (e) {}
 }
 
-// 查看日志
 const viewLogs = async (row) => {
   logMiddlewareName.value = row.name
   logMiddlewareId.value = row.id
   logList.value = []
   showLogDialog.value = true
   await refreshLogs()
-
-  // 开始自动刷新
   if (autoRefresh.value) {
     startAutoRefresh()
   }
 }
 
-// 刷新日志
 const refreshLogs = async () => {
   if (!logMiddlewareId.value) return
   loadingLogs.value = true
   try {
     const result = await middlewareAPI.getLogs(logMiddlewareId.value)
     logList.value = result.list || []
-    // 滚动到底部
     nextTick(() => {
       logBottom.value?.scrollIntoView({ behavior: 'smooth' })
     })
@@ -575,7 +555,6 @@ const refreshLogs = async () => {
   }
 }
 
-// 切换自动刷新
 const toggleAutoRefresh = () => {
   autoRefresh.value = !autoRefresh.value
   if (autoRefresh.value) {
@@ -585,7 +564,6 @@ const toggleAutoRefresh = () => {
   }
 }
 
-// 开始自动刷新
 const startAutoRefresh = () => {
   stopAutoRefresh()
   refreshTimer = setInterval(() => {
@@ -597,7 +575,6 @@ const startAutoRefresh = () => {
   }, 3000)
 }
 
-// 停止自动刷新
 const stopAutoRefresh = () => {
   if (refreshTimer) {
     clearInterval(refreshTimer)
@@ -605,7 +582,6 @@ const stopAutoRefresh = () => {
   }
 }
 
-// 组件卸载时清理
 onUnmounted(() => {
   stopAutoRefresh()
 })

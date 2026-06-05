@@ -842,7 +842,9 @@ func (s *MiddlewareService) GetMiddlewareVersionOptions(mwType string, serverID 
 	if serverID > 0 {
 		db = db.Where("server_id = ?", serverID)
 	}
-	db.Find(&installed)
+	if err := db.Find(&installed).Error; err != nil {
+		logger.L.Errorf("[中间件服务] 查询已安装中间件失败: %v", err)
+	}
 
 	for _, item := range installed {
 		key := item.Version

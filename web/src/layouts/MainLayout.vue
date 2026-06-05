@@ -53,6 +53,28 @@
           <el-icon><Setting /></el-icon>
           <span>中间件管理</span>
         </el-menu-item>
+        <el-sub-menu index="game">
+          <template #title>
+            <el-icon><Trophy /></el-icon>
+            <span>代码王国</span>
+          </template>
+          <el-menu-item index="/adventure">
+            <el-icon><User /></el-icon>
+            <span>个人冒险</span>
+          </el-menu-item>
+          <el-menu-item index="/quests">
+            <el-icon><List /></el-icon>
+            <span>任务大厅</span>
+          </el-menu-item>
+          <el-menu-item index="/boss">
+            <el-icon><Sword /></el-icon>
+            <span>Boss战场</span>
+          </el-menu-item>
+          <el-menu-item index="/inventory">
+            <el-icon><Box /></el-icon>
+            <span>装备背包</span>
+          </el-menu-item>
+        </el-sub-menu>
       </el-menu>
     </el-aside>
 
@@ -96,6 +118,10 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { authAPI } from '../api'
+import {
+  Operation, DataAnalysis, Folder, List, Tools, Upload, Box, Monitor, Setting,
+  User, Trophy, Sword
+} from '@element-plus/icons-vue'
 
 const router = useRouter()
 /** @type {import('vue').Ref<Object|null>} 当前登录用户信息 */

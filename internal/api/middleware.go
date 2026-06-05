@@ -446,7 +446,7 @@ type InstallRedisRequest struct {
 // GetMiddlewareVersionsRequest 获取中间件版本列表请求参数
 type GetMiddlewareVersionsRequest struct {
 	Type     string `form:"type" binding:"required"` // 中间件类型：jdk/redis
-	ServerID *uint  `form:"server_id"`               // 目标服务器ID，用于筛选已安装版本
+	ServerID uint   `form:"server_id"`               // 目标服务器ID，用于筛选已安装版本，0表示不筛选
 }
 
 // GetMiddlewareVersions 获取中间件可用版本列表
@@ -468,10 +468,7 @@ func (h *MiddlewareHandler) GetMiddlewareVersions(c *gin.Context) {
 		return
 	}
 
-	serverID := uint(0)
-	if req.ServerID != nil {
-		serverID = *req.ServerID
-	}
+	serverID := req.ServerID
 
 	logger.L.Infof("[API][中间件] 获取中间件版本列表: type=%s, serverID=%d", req.Type, serverID)
 

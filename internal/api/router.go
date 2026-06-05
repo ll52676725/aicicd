@@ -149,31 +149,57 @@ func SetupRouter(engine *gin.Engine) {
 		middlewareHandler := NewMiddlewareHandler()
 		{
 			middlewares := authorized.Group("/middlewares")
-			{
-				middlewares.GET("", middlewareHandler.ListMiddlewares)
-				middlewares.GET("/versions", middlewareHandler.GetMiddlewareVersions)
-				middlewares.GET("/:id", middlewareHandler.GetMiddleware)
-				middlewares.POST("", middlewareHandler.SaveMiddleware)
-				middlewares.DELETE("/:id", middlewareHandler.DeleteMiddleware)
-				middlewares.POST("/:id/default", middlewareHandler.SetDefaultMiddleware)
-				middlewares.GET("/:id/logs", middlewareHandler.GetInstallLogs)
-
-				// JDK 相关接口
-				jdk := middlewares.Group("/jdk")
 				{
-					jdk.POST("/detect", middlewareHandler.DetectJDK)
-					jdk.GET("/versions", middlewareHandler.GetAvailableJDKVersions)
-					jdk.POST("/install", middlewareHandler.InstallJDK)
+					middlewares.GET("", middlewareHandler.ListMiddlewares)
+					middlewares.GET("/versions", middlewareHandler.GetMiddlewareVersions)
+					middlewares.GET("/:id", middlewareHandler.GetMiddleware)
+					middlewares.POST("", middlewareHandler.SaveMiddleware)
+					middlewares.DELETE("/:id", middlewareHandler.DeleteMiddleware)
+					middlewares.POST("/:id/default", middlewareHandler.SetDefaultMiddleware)
+					middlewares.GET("/:id/logs", middlewareHandler.GetInstallLogs)
+
+					jdk := middlewares.Group("/jdk")
+					{
+						jdk.POST("/detect", middlewareHandler.DetectJDK)
+						jdk.GET("/versions", middlewareHandler.GetAvailableJDKVersions)
+						jdk.POST("/install", middlewareHandler.InstallJDK)
+					}
+
+					redis := middlewares.Group("/redis")
+					{
+						redis.POST("/detect", middlewareHandler.DetectRedis)
+						redis.GET("/versions", middlewareHandler.GetAvailableRedisVersions)
+						redis.POST("/install", middlewareHandler.InstallRedis)
+					}
 				}
 
-				// Redis 相关接口
-				redis := middlewares.Group("/redis")
+				gameHandler := NewGameHandler()
 				{
-					redis.POST("/detect", middlewareHandler.DetectRedis)
-					redis.GET("/versions", middlewareHandler.GetAvailableRedisVersions)
-					redis.POST("/install", middlewareHandler.InstallRedis)
+					game := authorized.Group("/game")
+					{
+						game.GET("/player", gameHandler.GetPlayer)
+						game.GET("/player/stats", gameHandler.GetPlayerStats)
+						game.GET("/achievements", gameHandler.ListAchievements)
+						game.GET("/player/achievements", gameHandler.GetPlayerAchievements)
+						game.GET("/quests", gameHandler.ListQuests)
+						game.GET("/player/quests", gameHandler.GetPlayerQuests)
+						game.POST("/quests/:id/claim", gameHandler.ClaimQuestReward)
+						game.POST("/quests/refresh", gameHandler.RefreshDailyQuests)
+						game.GET("/items", gameHandler.ListItems)
+						game.GET("/player/inventory", gameHandler.GetPlayerInventory)
+						game.POST("/items/buy", gameHandler.BuyItem)
+						game.POST("/items/:id/use", gameHandler.UseItem)
+						game.GET("/bosses", gameHandler.ListBosses)
+						game.POST("/bosses/battle", gameHandler.StartBossBattle)
+						game.POST("/bosses/battle/:id/attack", gameHandler.AttackBoss)
+						game.POST("/bosses/battle/:id/claim", gameHandler.ClaimBossReward)
+						game.GET("/player/battles", gameHandler.GetPlayerBattles)
+						game.GET("/skills", gameHandler.ListSkills)
+						game.GET("/player/skills", gameHandler.GetPlayerSkills)
+						game.GET("/logs", gameHandler.GetGameLogs)
+						game.GET("/leaderboard", gameHandler.GetLeaderboard)
+					}
 				}
 			}
 		}
 	}
-}

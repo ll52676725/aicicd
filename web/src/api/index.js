@@ -251,3 +251,27 @@ export const middlewareAPI = {
   getRedisVersions: () => request.get('/middlewares/redis/versions'),
   installRedis: (data) => request.post('/middlewares/redis/install', data)
 }
+
+export const gameAPI = {
+  getPlayer: () => request.get('/game/player'),
+  getPlayerStats: () => request.get('/game/player/stats'),
+  getAchievements: () => request.get('/game/achievements'),
+  getPlayerAchievements: () => request.get('/game/player/achievements'),
+  getQuests: () => request.get('/game/quests'),
+  getPlayerQuests: () => request.get('/game/player/quests'),
+  claimQuestReward: (id) => request.post(`/game/quests/${id}/claim`),
+  refreshDailyQuests: () => request.post('/game/quests/refresh'),
+  getItems: () => request.get('/game/items'),
+  getInventory: () => request.get('/game/player/inventory'),
+  buyItem: (itemId) => request.post('/game/items/buy', { item_id: itemId }),
+  useItem: (itemId) => request.post(`/game/items/${itemId}/use`),
+  getBosses: () => request.get('/game/bosses'),
+  startBossBattle: (bossId) => request.post('/game/bosses/battle', { boss_id: bossId }),
+  attackBoss: (battleId, damage) => request.post(`/game/bosses/battle/${battleId}/attack`, { damage }),
+  claimBossReward: (battleId) => request.post(`/game/bosses/battle/${battleId}/claim`),
+  getPlayerBattles: () => request.get('/game/player/battles'),
+  getSkills: () => request.get('/game/skills'),
+  getPlayerSkills: () => request.get('/game/player/skills'),
+  getGameLogs: () => request.get('/game/logs'),
+  getLeaderboard: (limit) => request.get('/game/leaderboard', { params: { limit } })
+}

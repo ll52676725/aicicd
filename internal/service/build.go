@@ -193,6 +193,8 @@ func (s *BuildService) execute(build *model.Build, project *model.Project) {
 
 	logger.L.Infof("[构建] 构建完成: buildID=%d, status=%s, duration=%ds", build.ID, status, duration)
 	BroadcastLogFunc(build.ID, "完成", fmt.Sprintf("构建%s，耗时%d秒", status, duration))
+
+	OnBuildComplete(build.UserID, build.ID, status == model.BuildStatusSuccess, duration)
 }
 
 // cloneRepo 从远程仓库克隆代码到本地工作空间。

@@ -11,6 +11,7 @@ import (
 	"github.com/cicd/cicd/internal/config"
 	"github.com/cicd/cicd/internal/model"
 	"github.com/cicd/cicd/internal/pkg/logger"
+	"github.com/cicd/cicd/internal/service"
 )
 
 // Deployer 定义部署器的统一接口，所有部署策略必须实现该接口。
@@ -141,6 +142,8 @@ func (s *DeployService) finishDeploy(d *model.Deploy, status, errMsg string) {
 	model.DB.Model(d).Updates(updates)
 
 	logger.L.Infof("[部署] 部署完成: deployID=%d, strategy=%s, status=%s, duration=%ds", d.ID, d.Strategy, status, duration)
+
+	service.OnDeployComplete(d.UserID, d.ID, status == model.DeployStatusSuccess, duration)
 }
 
 // getGlobalSSHConfig 获取全局 SSH 配置，包括默认超时时间和端口号。
